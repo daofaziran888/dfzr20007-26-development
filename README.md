@@ -16,7 +16,9 @@
 │   └── vite.config.ts        dev server 配置（open: false）
 ├── backend/                  FastAPI（Python） 后端
 │   ├── app/routers/resource.py  通用查询/导出/登记/动作接口
+│   ├── app/routers/bottles.py   验收报告下的瓶样交接接口
 │   ├── app/services/<key>.py    每个模块独立领域逻辑
+│   ├── app/services/bottle_handover.py 瓶样交接规则
 │   ├── app/services/base.py     共享服务骨架
 │   └── app/store.py          内存数据仓库与示例数据
 ├── .gitignore
@@ -68,6 +70,35 @@ npm run dev
 | 湿地保护 | `wetland` | 湿地档案 | 湿地名称、湿地面积、保护等级 |
 | 执法案件 | `justice_case` | 案件卷宗 | 案由描述、当事人、处罚依据 |
 | 公众举报 | `public_report` | 举报记录 | 举报内容、举报人联系、受理日期 |
+
+### 瓶样交接（挂在修复验收下）
+
+验收报告签发前，验收员交样、实验台刷新水质检测、检验员凭复测交样回执核对铅封，
+逐瓶决定能否送测。它不是第 19 个业务模块，不进入 `/api/overview` 的模块统计，
+接口挂在 `/api/bottle-handovers` 前缀下：
+
+```text
+POST /api/bottle-handovers                 登记初次/续办交样（重试幂等，不新增第二张可读数复测）
+POST /api/bottle-handovers/refresh         实验员刷新水质检测，拉出每瓶的复测回执
+POST /api/bottle-handovers/reopen          验收端重新进入同一份报告
+POST /api/bottle-handovers/archive         归档，保留原修复报告、原瓶号与原读数
+GET  /api/bottle-handovers?report_id=GV-A9 交接单列表（附可领瓶与仍挂 K2 的报告）
+GET  /api/bottle-handovers/claimable       谁可凭回执领瓶
+GET  /api/bottle-handovers/reports-with-k2 哪份报告仍挂着 K2
+GET  /api/bottle-handovers/summary         退回处、可续用留样准备、已取消/已归档
+POST /api/bottle-handovers/{id}/actions    核对铅封/领瓶/留样/读数/退回/取消/签补正/签浓度
+```
+
+规则集中在 `backend/app/services/bottle_handover.py`：
+
+- 同一报告 + 同一实物瓶只有一张可读数复测；同一 `request_id` 重试返回原单。
+- 瓶号更正必须写明「换瓶复测」或「编号笔误」并保留原因；编号笔误沿用原实物瓶。
+- K2 已读数后更正为 K3，原交接单归档保留原报告、K2 瓶号与读数，不删除。
+- 登记号补正未签时只能领瓶离心留样，不得读数、不得签发正式浓度。
+- 送错退回记录退回处与原因，验收端可重新进入同一报告；从原委托取消送检后，
+  留样准备记录保留并标记可随同一委托续用。
+
+前端工作台地址为 `/bottle_handover`，默认载入桂湾 A9（`GV-A9`）报告。
 
 ## 约定
 

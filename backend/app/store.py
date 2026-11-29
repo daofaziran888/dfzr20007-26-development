@@ -14,12 +14,21 @@ class Store:
         self._tables: dict[str, list[dict[str, Any]]] = {
             name: [dict(row) for row in rows] for name, rows in SEED_ROWS.items()
         }
+        self._side_tables: dict[str, list[dict[str, Any]]] = {}
 
     def module_names(self) -> list[str]:
         return sorted(self._tables)
 
     def rows(self, module: str) -> list[dict[str, Any]]:
         return self._tables.setdefault(module, [])
+
+    def side_rows(self, table: str) -> list[dict[str, Any]]:
+        """旁路业务表：不进入模块清单、概览统计和通用资源路由。
+
+        瓶样交接等服务挂在现有业务对象上，但本身不是独立的 18 个模块之一，
+        放这里就不会改变 /api/overview 和 /api/{module} 的既有语义。
+        """
+        return self._side_tables.setdefault(table, [])
 
     def find(self, module: str, entry_id: int) -> dict[str, Any] | None:
         for row in self.rows(module):
